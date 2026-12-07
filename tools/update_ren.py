@@ -58,7 +58,7 @@ def _curl_get(url):
     """Segundo método: o curl negoceia a ligação de outra forma (por exemplo HTTP/2)."""
     if not shutil.which("curl"):
         raise Transient("curl indisponível")
-    p = subprocess.run(["curl", "-sS", "--compressed", "-m", "40", "-A", UA, "-H", "Accept: application/json",
+    p = subprocess.run(["curl", "-sS", "--compressed", "-m", "25", "-A", UA, "-H", "Accept: application/json",
                         "-w", "\n%{http_code} %{http_version} %{size_download}", url], capture_output=True)
     body, _, meta = p.stdout.rpartition(b"\n")
     code, ver, size = (meta.decode().split() + ["?", "?", "?"])[:3]
@@ -175,14 +175,15 @@ def main():
 
     for e in errors:
         log("AVISO", e)
+        print(f"::warning title=REN::{e}")      # aparece como aviso amarelo no GitHub, sem falhar a tarefa
     if not new.get("mix") and not new.get("gas"):
         sys.exit("Nenhum dado da REN obtido.")
     new["updated"] = dt.datetime.now(LISBON).strftime("%Y-%m-%d %H:%M")
-    OUT.parent.mkdir(exist_ok=True)
+    OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(new, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("ren.json escrito:", ", ".join(k for k in ("mix", "gas") if new.get(k)))
-    if errors:
-        sys.exit(1)        # deixa a tarefa vermelha para se notar, mas os dados bons ficam gravados
+    # Se alguma parte falhou, os dados bons ficam gravados e a tarefa termina com aviso (não com erro),
+    # para não gerar um email de falha a cada hora. Só falha se não houver dado nenhum.
 
 
 main()
