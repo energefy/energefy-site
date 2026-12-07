@@ -6,7 +6,7 @@ Só usa a biblioteca padrão. Se uma das partes falhar, mantém o valor anterior
 Para testar sem rede: REN_FIXTURES=pasta python3 tools/update_ren.py
 (a pasta deve ter mix.json, gasprice.json e storage.json com as respostas da API).
 """
-import json, os, sys, urllib.error, urllib.parse, urllib.request, datetime as dt
+import gzip, http.client, json, os, sys, time, urllib.error, urllib.parse, urllib.request, datetime as dt
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -31,16 +31,31 @@ def get(path, fixture, **params):
     if FIX:
         return json.loads((Path(FIX) / fixture).read_text(encoding="utf-8"))
     url = BASE + "/" + path + "?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={
-        "User-Agent": "energefy.com data refresh (+https://energefy.com)",
-        "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        body = e.read()[:200].decode("utf-8", "replace")
-        msg = f"HTTP {e.code} em {url} -> {body!r}"
-        raise (Missing(msg) if e.code in (404, 204) else RuntimeError(msg))
+    last = None
+    for attempt in range(1, 4):                      # a ligação pode cair a meio: repete até 3 vezes
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "energefy.com data refresh (+https://energefy.com)",
+            "Accept": "application/json",
+            "Accept-Encoding": "gzip"})
+        try:
+            with urllib.request.urlopen(req, timeout=40) as r:
+                raw = r.read()
+                if r.headers.get("Content-Encoding", "").lower() == "gzip":
+                    raw = gzip.decompress(raw)
+            return json.loads(raw.decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            body = e.read()[:200].decode("utf-8", "replace")
+            msg = f"HTTP {e.code} em {url} -> {body!r}"
+            if e.code in (404, 204):
+                raise Missing(msg)
+            if e.code < 500 and e.code != 429:
+                raise RuntimeError(msg)
+            last = msg
+        except (http.client.IncompleteRead, http.client.RemoteDisconnected, ConnectionError, TimeoutError, urllib.error.URLError) as e:
+            last = f"{type(e).__name__}: {e}"
+        log(f"info tentativa {attempt}/3 falhou: {last}")
+        time.sleep(2 * attempt)
+    raise RuntimeError(f"falhou após 3 tentativas: {url} -> {last}")
 
 
 def rnd(v, n=1):
