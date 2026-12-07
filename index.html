@@ -53,15 +53,32 @@ h1{font-size:clamp(2.3rem,4.6vw,3.9rem);line-height:1.04;margin-bottom:24px}
 .unit{font-size:.95rem;color:var(--muted)}
 #rdSub{font-size:.92rem;color:var(--ink);min-height:1.5em}
 #chart{display:block;width:100%;height:auto;margin-top:10px;touch-action:pan-y;cursor:crosshair}
-.legend{display:flex;gap:18px;font-size:.85rem;color:var(--muted);margin-top:4px}
+.legend{display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px 18px;font-size:.85rem;color:var(--muted);margin-top:4px;min-height:2.7em}
 .legend i{display:inline-block;width:14px;height:3px;margin-right:7px;vertical-align:middle}
+.facts[hidden]{display:none}
 .facts{display:grid;grid-template-columns:repeat(3,1fr);margin-top:18px;border-top:1px solid var(--rule)}
 .facts div{padding:12px 14px 0 0}
 .facts div+div{padding-left:14px;border-left:1px solid var(--rule)}
 .facts span{display:block;font-size:.8rem;color:var(--muted)}
 .facts small{font-family:var(--sans);font-size:.72em;color:var(--muted);font-weight:400;margin-left:4px}
 .facts b{font-family:var(--serif);font-weight:500;font-size:1.25rem;color:var(--teal);font-variant-numeric:tabular-nums}
-.note{font-size:.8rem;color:var(--muted);margin-top:14px;max-width:46em}
+.note{font-size:.8rem;color:var(--muted);margin-top:14px;max-width:46em;min-height:4.8em}
+.legend.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 22px;min-height:0}
+.legend .lh{grid-column:1/-1;margin-bottom:2px}
+.legend .li{display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid var(--rule);color:var(--ink)}
+.legend .li em{font-style:normal;flex:1;white-space:nowrap}
+.legend .li b{font-weight:500;font-variant-numeric:tabular-nums}
+.legend .li i{margin:0;flex:none}
+.legend .li i.sq{width:11px;height:11px}
+.legend .li i.ln{width:11px;height:0;background:none!important;border-top-style:solid;border-top-width:2px}
+.legend i.sq{width:10px;height:10px;vertical-align:baseline}
+.legend i.da{height:0;background:none!important;border-top:2px dashed var(--ink);vertical-align:middle}
+.dots{display:flex;gap:2px;margin-top:6px}
+.dots[hidden]{display:none}
+.dots button{width:28px;height:28px;border:0;background:none;cursor:pointer;display:grid;place-items:center;border-radius:50%}
+.dots button::after{content:"";width:10px;height:10px;border-radius:50%;border:1.5px solid var(--teal);background:transparent;transition:background .15s}
+.dots button[aria-selected=true]::after{background:var(--teal)}
+.dots button:hover::after{border-color:var(--orange)}
 
 section{padding:clamp(56px,6vw,120px) 0}
 h2{font-size:clamp(1.7rem,3vw,2.6rem);line-height:1.12}
@@ -113,6 +130,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
   nav a:not(.cta){display:none}
   .two{grid-template-columns:1fr}
   #rdVal{font-size:2.6rem}
+  .note{min-height:9em}
+  .facts b{font-size:1.05rem}
   .row{grid-template-columns:40px minmax(0,1fr)}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -143,20 +162,21 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
       </div>
     </div>
 
-    <div class="plot">
+    <div class="plot" id="plot" role="tabpanel" aria-label="Dados de energia">
       <div class="cap"><span id="chTitle">Eletricidade no mercado grossista</span><span id="chDay"></span></div>
       <div class="readout">
         <span id="rdVal">–</span><span class="unit" id="rdUnit">€/MWh</span>
       </div>
       <div id="rdSub" aria-live="off"></div>
-      <svg id="chart" role="img" aria-label="Preço da eletricidade no mercado diário, por períodos de 15 minutos"></svg>
+      <svg id="chart" role="img" aria-label="Gráfico de dados de energia"></svg>
       <div class="legend" id="chLegend"></div>
-      <div class="facts" id="facts" hidden>
-        <div><span>Período mais barato</span><b id="fLo">–</b></div>
-        <div><span>Período mais caro</span><b id="fHi">–</b></div>
-        <div><span>Média do dia</span><b id="fAvg">–</b></div>
+      <div class="facts" id="facts">
+        <div><span id="fl1">–</span><b id="fv1">–</b></div>
+        <div><span id="fl2">–</span><b id="fv2">–</b></div>
+        <div><span id="fl3">–</span><b id="fv3">–</b></div>
       </div>
       <p class="note" id="chNote"></p>
+      <div class="dots" id="dots" role="tablist" aria-label="Escolher gráfico"></div>
     </div>
   </div>
 </div>
@@ -267,111 +287,268 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
 
 <script src="config.js"></script>
 <script>
-/* Gráfico: preço do dia (OMIE, mercado diário) por períodos de 15 min. Lê data/omie.json;
-   sem esse ficheiro mostra um exemplo ilustrativo. Horas em hora de Madrid (CET/CEST). */
+/* Carrossel de dados: preço da eletricidade (OMIE), mix elétrico de hoje e gás (MIBGAS + armazenamento).
+   Lê data/omie.json e data/ren.json; sem dados mostra um exemplo ilustrativo (OMIE) e esconde os outros. */
 (function(){
-  const NS="http://www.w3.org/2000/svg", svg=document.getElementById("chart");
-  const C={teal:"#0E4A4D",orange:"#E8742A",rule:"rgba(14,74,77,.16)",muted:"#586769"};
-  const colors={pt:C.teal,es:C.orange}, names={pt:"Portugal",es:"Espanha"};
+  "use strict";
+  const NS="http://www.w3.org/2000/svg", svg=document.getElementById("chart"), plot=document.getElementById("plot");
   const $=id=>document.getElementById(id);
   const el=(n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;return e;};
-  const f2=v=>v.toLocaleString("pt-PT",{minimumFractionDigits:2,maximumFractionDigits:2});
-  const pad2=n=>String(n).padStart(2,"0");
-  const tm=m=>pad2(Math.floor(m/60)%24)+":"+pad2(Math.round(m%60));
+  const nf=d=>new Intl.NumberFormat("pt-PT",{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:"always"});
+  const N0=nf(0),N1=nf(1),N2=nf(2), f0=v=>N0.format(v), f1=v=>N1.format(v), f2=v=>N2.format(v);
+  const pad2=n=>String(n).padStart(2,"0"), tm=m=>pad2(Math.floor(m/60)%24)+":"+pad2(Math.round(m%60));
+  const C={teal:"#0E4A4D",orange:"#E8742A",rule:"rgba(14,74,77,.16)",muted:"#586769",ink:"#1B2326",paper:"#F4EFE6"};
+  const PT_ES={pt:C.teal,es:C.orange}, NAMES={pt:"Portugal",es:"Espanha"};
+  const reduceMotion=matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Madrid",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
-  const g=t=>parts.find(p=>p.type===t).value;
-  const today=g("year")+"-"+g("month")+"-"+g("day"), nowMin=(+g("hour"))*60+(+g("minute"));
-
-  let day=null,date="",demo=true,unit="€/MWh",keys=[],n=0,main="pt",isToday=false,slotNow=0,L=0,R=0,W=0,T=0,B=0,hv=null;
-
-  function slotLabel(i){const s=i*1440/n;return tm(s)+"–"+tm(s+1440/n);}
-  function show(i,hover){
-    const v=day[main][i];
-    $("rdVal").textContent=f2(v);
-    const sub=[(hover?slotLabel(i):(isToday||demo?"Agora, "+slotLabel(i):"Média do dia"))];
-    sub.push(f2(v/10)+" cêntimos por kWh");
-    if(keys.length>1) sub.push(keys.filter(k=>k!==main).map(k=>names[k]+" "+f2(day[k][i])+" €/MWh").join(" · "));
-    $("rdSub").textContent=sub.join("  ·  ");
+  function zone(tz){
+    const p=new Intl.DateTimeFormat("en-CA",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+    const g=t=>p.find(x=>x.type===t).value;
+    return {date:g("year")+"-"+g("month")+"-"+g("day"),min:(+g("hour"))*60+(+g("minute"))};
   }
-  function showAvg(){
-    const a=day[main].reduce((s,v)=>s+v,0)/n;
-    $("rdVal").textContent=f2(a);
-    $("rdSub").textContent="Média do dia  ·  "+f2(a/10)+" cêntimos por kWh";
-  }
-  function reset(){ if(hv) hv.setAttribute("visibility","hidden"); (isToday||demo)?show(slotNow,false):showAvg(); }
+  const longDay=d=>new Date(d+"T12:00:00").toLocaleDateString("pt-PT",{day:"numeric",month:"long"});
 
-  function draw(){
-    if(!day) return;
-    W=Math.max(280,svg.parentNode.clientWidth); const H=Math.round(Math.max(190,Math.min(380,W*.4))), fs=W>760?13:11;
-    L=W>760?42:34;R=6;T=24;B=24;
-    svg.setAttribute("viewBox","0 0 "+W+" "+H); svg.setAttribute("height",H); svg.innerHTML="";
-    const all=keys.flatMap(k=>day[k]); let lo=Math.min(...all),hi=Math.max(...all),p=(hi-lo||1)*.1; lo-=p;hi+=p;
-    const x=i=>L+i*(W-L-R)/n, y=v=>T+(hi-v)*(H-T-B)/(hi-lo);
-    for(let i=0;i<4;i++){
-      const v=lo+(hi-lo)*i/3, yy=y(v);
-      svg.appendChild(el("line",{x1:L,x2:W-R,y1:yy,y2:yy,stroke:C.rule}));
-      svg.appendChild(el("text",{x:L-6,y:yy+4,"text-anchor":"end",fill:C.muted,"font-size":fs},Math.round(v)));
-    }
-    (W<480?[0,6,12,18,24]:[0,3,6,9,12,15,18,21,24]).forEach(h=>{
-      svg.appendChild(el("text",{x:L+h/24*(W-L-R),y:H-6,"text-anchor":h===0?"start":h===24?"end":"middle",fill:C.muted,"font-size":fs},pad2(h)+"h"));
+  /* ---- elementos partilhados ---- */
+  const ui={title:$("chTitle"),day:$("chDay"),val:$("rdVal"),unit:$("rdUnit"),sub:$("rdSub"),legend:$("chLegend"),note:$("chNote"),facts:$("facts")};
+  const head=(t,d)=>{ui.title.textContent=t;ui.day.textContent=d||"";};
+  const readout=(v,u,s)=>{ui.val.textContent=v;ui.unit.textContent=u;ui.sub.textContent=s||"";};
+  const legend=(items,cls)=>{ui.legend.className="legend"+(cls?" "+cls:"");ui.legend.innerHTML=items.join("");};
+  const note=t=>{ui.note.textContent=t;};
+  function facts(arr){
+    if(!arr){ui.facts.hidden=true;return;}
+    ui.facts.hidden=false;
+    arr.forEach((f,i)=>{$("fl"+(i+1)).textContent=f[0];$("fv"+(i+1)).innerHTML=f[1];});
+  }
+  const sw=(c,l,cls)=>'<span><i class="'+(cls||"")+'" style="background:'+c+'"></i>'+l+'</span>';
+
+  function frame(){
+    const W=Math.max(280,svg.parentNode.clientWidth), H=Math.round(Math.max(190,Math.min(380,W*.4)));
+    return {W,H,fs:W>760?13:11,L:W>760?44:36,R:6,T:24,B:24};
+  }
+  function niceTicks(lo,hi){
+    const raw=(hi-lo)/4, mag=Math.pow(10,Math.floor(Math.log10(raw))), n=raw/mag;
+    const step=(n<1.5?1:n<3?2:n<7?5:10)*mag, t=[];
+    for(let v=Math.ceil(lo/step)*step;v<=hi+1e-9;v+=step)t.push(+v.toFixed(6));
+    return {step,t};
+  }
+  function base(F,lo,hi,unit){
+    svg.setAttribute("viewBox","0 0 "+F.W+" "+F.H);svg.setAttribute("height",F.H);svg.innerHTML="";
+    const y=v=>F.T+(hi-v)*(F.H-F.T-F.B)/(hi-lo), nt=niceTicks(lo,hi);
+    nt.t.forEach(v=>{
+      svg.appendChild(el("line",{x1:F.L,x2:F.W-F.R,y1:y(v),y2:y(v),stroke:C.rule}));
+      svg.appendChild(el("text",{x:F.L-6,y:y(v)+4,"text-anchor":"end",fill:C.muted,"font-size":F.fs},nt.step<1?f1(v):f0(v)));
     });
-    svg.appendChild(el("text",{x:0,y:12,fill:C.muted,"font-size":fs},"€/MWh"));
-    [...keys].reverse().forEach(k=>{
-      let d=""; day[k].forEach((v,i)=>{d+=(i?"L":"M")+x(i).toFixed(1)+","+y(v).toFixed(1)+"L"+x(i+1).toFixed(1)+","+y(v).toFixed(1);});
-      svg.appendChild(el("path",{d,fill:"none",stroke:colors[k],"stroke-width":2.2,"stroke-linejoin":"round"}));
-    });
-    hv=el("g",{visibility:"hidden"});
-    hv.appendChild(el("line",{id:"hvl",y1:T,y2:H-B,stroke:C.teal,"stroke-opacity":.45,"stroke-dasharray":"3 3"}));
-    hv.appendChild(el("circle",{id:"hvc",r:5,fill:colors[main],stroke:"#F4EFE6","stroke-width":2}));
-    svg.appendChild(hv);
-    svg._x=x; svg._y=y; svg._H=H;
-    if(isToday||demo) place(slotNow);
-    reset();
+    svg.appendChild(el("text",{x:0,y:12,fill:C.muted,"font-size":F.fs},unit));
+    return y;
   }
-  function place(i){
-    hv.setAttribute("visibility","visible");
-    const xx=svg._x(i+.5);
-    $("hvl").setAttribute("x1",xx);$("hvl").setAttribute("x2",xx);
-    $("hvc").setAttribute("cx",xx);$("hvc").setAttribute("cy",svg._y(day[main][i]));
+  function hours(F,step){
+    const hs=[];for(let h=0;h<=24;h+=step)hs.push(h);
+    hs.forEach(h=>svg.appendChild(el("text",{x:F.L+h/24*(F.W-F.L-F.R),y:F.H-6,"text-anchor":h===0?"start":h===24?"end":"middle",fill:C.muted,"font-size":F.fs},pad2(h)+"h")));
   }
-  function idxAt(ev){
-    const r=svg.getBoundingClientRect(), px=(ev.clientX-r.left)*(W/r.width);
-    return Math.max(0,Math.min(n-1,Math.floor((px-L)/(W-L-R)*n)));
+  function idxAt(ev,F,n){
+    const r=svg.getBoundingClientRect(),px=(ev.clientX-r.left)*(F.W/r.width);
+    return Math.max(0,Math.min(n-1,Math.floor((px-F.L)/(F.W-F.L-F.R)*n)));
   }
-  svg.addEventListener("pointermove",ev=>{const i=idxAt(ev);place(i);show(i,true);});
-  svg.addEventListener("pointerleave",()=>{ if(isToday||demo){place(slotNow);} reset(); });
+  function marker(color){
+    const g=el("g",{visibility:"hidden"});
+    g.appendChild(el("line",{y1:0,y2:0,stroke:C.teal,"stroke-opacity":.45,"stroke-dasharray":"3 3"}));
+    g.appendChild(el("circle",{r:5,fill:color,stroke:C.paper,"stroke-width":2}));
+    svg.appendChild(g);
+    return {g,set(x,y1,y2,cy){const l=g.firstChild,c=g.lastChild;l.setAttribute("x1",x);l.setAttribute("x2",x);l.setAttribute("y1",y1);l.setAttribute("y2",y2);c.setAttribute("cx",x);c.setAttribute("cy",cy);g.setAttribute("visibility","visible");},hide(){g.setAttribute("visibility","hidden");}};
+  }
 
-  async function init(){
-    let meta={};
-    try{
-      const r=await fetch("data/omie.json",{cache:"no-cache"});
-      if(r.ok){const j=await r.json(),ds=Object.keys(j.days||{}).sort();
-        if(ds.length){date=ds.includes(today)?today:ds[ds.length-1];day=j.days[date];meta=j;demo=false;}}
-    }catch(e){}
-    if(demo){ day={pt:Array.from({length:96},(_,i)=>+(88+30*Math.sin(i/96*Math.PI*2-1.4)+7*Math.sin(i/4.5)).toFixed(2)),
-                   es:Array.from({length:96},(_,i)=>+(84+31*Math.sin(i/96*Math.PI*2-1.3)+7*Math.sin(i/4.2)).toFixed(2))}; }
-    keys=["pt","es"].filter(k=>Array.isArray(day[k])&&day[k].length);
-    main=keys[0]; n=day[main].length; isToday=!demo&&date===today;
-    slotNow=Math.min(n-1,Math.floor(nowMin/(1440/n)));
-    $("chLegend").innerHTML=keys.map(k=>'<span><i style="background:'+colors[k]+'"></i>'+names[k]+'</span>').join("")+'<span style="margin-left:auto">Horas de Madrid</span>';
-    $("rdUnit").textContent="€/MWh · "+names[main];
-    const dd=demo?"":new Date(date+"T12:00:00").toLocaleDateString("pt-PT",{day:"numeric",month:"long"});
-    $("chDay").textContent=demo?"Exemplo ilustrativo":(isToday?"Hoje, ":"")+dd;
-    if(!demo){
-      const a=day[main], lo=a.indexOf(Math.min(...a)), hi=a.indexOf(Math.max(...a));
-      const U=' <small>€/MWh</small>';
-      $("fLo").innerHTML=tm(lo*1440/n)+" · "+f2(a[lo])+U;
-      $("fHi").innerHTML=tm(hi*1440/n)+" · "+f2(a[hi])+U;
-      $("fAvg").innerHTML=f2(a.reduce((s,v)=>s+v,0)/n)+U;
-      $("facts").hidden=false;
+  /* ---- 1. OMIE ---- */
+  function omieSlide(j){
+    const mad=zone("Europe/Madrid");
+    let demo=!j,day=null,date="";
+    if(j){const ds=Object.keys(j.days||{}).sort();if(ds.length){date=ds.includes(mad.date)?mad.date:ds[ds.length-1];day=j.days[date];}else demo=true;}
+    if(demo){day={pt:Array.from({length:96},(_,i)=>+(88+30*Math.sin(i/96*Math.PI*2-1.4)+7*Math.sin(i/4.5)).toFixed(2)),
+                  es:Array.from({length:96},(_,i)=>+(84+31*Math.sin(i/96*Math.PI*2-1.3)+7*Math.sin(i/4.2)).toFixed(2))};}
+    const keys=["pt","es"].filter(k=>Array.isArray(day[k])&&day[k].length), main=keys[0], n=day[main].length;
+    const isToday=!demo&&date===mad.date, slotNow=Math.min(n-1,Math.floor(mad.min/(1440/n)));
+    const slot=i=>{const s=i*1440/n;return tm(s)+"–"+tm(s+1440/n);};
+    let F,x,y,mk;
+    function show(i,hov){
+      const v=day[main][i],sub=[hov?slot(i):(isToday||demo?"Agora, "+slot(i):"Média do dia"),f2(v/10)+" cêntimos por kWh"];
+      if(keys.length>1)sub.push(keys.filter(k=>k!==main).map(k=>NAMES[k]+" "+f2(day[k][i])+" €/MWh").join(" · "));
+      readout(f2(v),"€/MWh · "+NAMES[main],sub.join("  ·  "));
     }
-    $("chNote").textContent=(demo?"Dados de exemplo, apenas para ilustrar. ":"")+
-      "Preço do mercado diário (OMIE), em hora de Madrid (uma hora à frente de Lisboa). Não é o preço da sua fatura: esta inclui também tarifas de acesso à rede, impostos e a margem do comercializador.";
-    draw();
-    let t; addEventListener("resize",()=>{clearTimeout(t);t=setTimeout(draw,120);});
+    function place(i){mk.set(x(i+.5),F.T,F.H-F.B,y(day[main][i]));}
+    function reset(){
+      if(isToday||demo){place(slotNow);show(slotNow,false);}
+      else{mk.hide();const a=day[main].reduce((s,v)=>s+v,0)/n;readout(f2(a),"€/MWh · "+NAMES[main],"Média do dia  ·  "+f2(a/10)+" cêntimos por kWh");}
+    }
+    return {label:"Preço da eletricidade no mercado diário, por períodos de 15 minutos",
+      draw(){
+        F=frame();
+        const all=keys.flatMap(k=>day[k]);let lo=Math.min(...all),hi=Math.max(...all);const p=(hi-lo||1)*.1;lo-=p;hi+=p;
+        y=base(F,lo,hi,"€/MWh");x=i=>F.L+i*(F.W-F.L-F.R)/n;hours(F,F.W<480?6:3);
+        [...keys].reverse().forEach(k=>{let d="";day[k].forEach((v,i)=>{d+=(i?"L":"M")+x(i).toFixed(1)+","+y(v).toFixed(1)+"L"+x(i+1).toFixed(1)+","+y(v).toFixed(1);});
+          svg.appendChild(el("path",{d,fill:"none",stroke:PT_ES[k],"stroke-width":2.2,"stroke-linejoin":"round"}));});
+        mk=marker(PT_ES[main]);
+        head("Eletricidade no mercado grossista",demo?"Exemplo ilustrativo":(isToday?"Hoje, ":"")+longDay(date));
+        legend(keys.map(k=>sw(PT_ES[k],NAMES[k])).concat('<span style="margin-left:auto">Horas de Madrid</span>'));
+        if(demo)facts(null);else{
+          const a=day[main],lo_=a.indexOf(Math.min(...a)),hi_=a.indexOf(Math.max(...a)),U=' <small>€/MWh</small>';
+          facts([["Período mais barato",tm(lo_*1440/n)+" · "+f2(a[lo_])+U],["Período mais caro",tm(hi_*1440/n)+" · "+f2(a[hi_])+U],["Média do dia",f2(a.reduce((s,v)=>s+v,0)/n)+U]]);
+        }
+        note((demo?"Dados de exemplo, apenas para ilustrar. ":"")+"Preço do mercado diário (OMIE), em hora de Madrid (uma hora à frente de Lisboa). Não é o preço da sua fatura: esta inclui também tarifas de acesso à rede, impostos e a margem do comercializador.");
+        reset();
+      },
+      hover(ev){const i=idxAt(ev,F,n);place(i);show(i,true);},
+      leave(){reset();}};
   }
-  init();
+
+  /* ---- 2. Mix elétrico (todas as fontes, como no REN Data Hub) ---- */
+  function mixSlide(ren){
+    const m=ren.mix,S=m&&m.series;if(!S||!S.Consumo)return null;
+    const n=S.Consumo.length;let last=-1;S.Consumo.forEach((v,i)=>{if(v!=null)last=i;});if(last<0)return null;
+    /* de baixo para cima, pela ordem do REN; ren = renovável, th = térmica fóssil */
+    const G=[
+      {k:"Ondas",l:"Ondas",c:"#32CCCD",t:"r"},
+      {k:"Carvão",l:"Carvão",c:"#800000",t:"t"},
+      {k:"Biomassa",l:"Biomassa",c:"#8FA30D",t:"r"},
+      {k:"Outra Térmica",l:"Outra térmica",c:"#747474",t:"t"},
+      {k:"Gás Natural",l:"Gás natural",c:"#91AEBD",t:"t"},
+      {k:"Eólica",l:"Eólica",c:"#BEE200",t:"r"},
+      {k:"Hídrica",l:"Hídrica",c:"#3C78FF",t:"r"},
+      {k:"Importação",l:"Importação",c:"#FF8C1A",t:"i"},
+      {k:"Solar",l:"Solar",c:"#FDD73C",t:"r"},
+      {k:"Injeção de Baterias",l:"Injeção baterias",c:"#6A3FA0",t:"b"}];
+    const L2=[{k:"Consumo + Armazenamento",l:"Consumo + armaz.",c:"#494949",w:1.6,full:"Consumo + armazenamento (bombagem e baterias)"},
+              {k:"Consumo",l:"Consumo",c:"#0D2965",w:2.4,full:"Consumo"}].filter(o=>S[o.k]);
+    const val=(k,i)=>{const a=S[k];return a&&a[i]!=null?a[i]:0;};
+    const V=G.map(g=>Array.from({length:last+1},(_,i)=>val(g.k,i)));
+    const sum=(t,i)=>G.reduce((s,g,k)=>s+(g.t===t?V[k][i]:0),0);
+    const share=i=>{const r=sum("r",i),t=sum("t",i);return r+t>0?r/(r+t):null;};
+    const slot=i=>{const s=i*1440/n;return tm(s)+"–"+tm(s+1440/n);};
+    let dayR=0,dayT=0;for(let i=0;i<=last;i++){dayR+=sum("r",i);dayT+=sum("t",i);}
+    const dayShare=dayR+dayT>0?dayR/(dayR+dayT):null;
+    const lis=zone("Europe/Lisbon"),isToday=m.date===lis.date,pct=s=>s==null?"–":f0(s*100);
+    let F,x,y,mk;
+    const top=i=>V.reduce((s,a)=>s+a[i],0);
+    function paint(i){
+      const rows=['<span class="lh">Potência em '+slot(i)+' (MW)</span>'];
+      L2.forEach(o=>rows.push('<span class="li" title="'+o.full+'"><i class="ln" style="border-color:'+o.c+';border-top-width:'+(o.w>2?3:2)+'px"></i><em>'+o.l+'</em><b>'+f0(val(o.k,i))+'</b></span>'));
+      for(let k=G.length-1;k>=0;k--)rows.push('<span class="li"><i class="sq" style="background:'+G[k].c+'"></i><em>'+G[k].l+'</em><b>'+f0(V[k][i])+'</b></span>');
+      legend(rows,"grid");
+    }
+    function reset(){
+      mk.set(x(last+.5),F.T,F.H-F.B,y(top(last)));paint(last);
+      readout(pct(dayShare),"% renovável · produção "+(isToday?"de hoje":"de "+longDay(m.date)),"Até às "+tm((last+1)*1440/n)+" · hora de Lisboa");
+    }
+    return {label:"Produção de eletricidade em Portugal ao longo do dia, por fonte, em megawatts",
+      draw(){
+        F=frame();
+        const hi=Math.max(...Array.from({length:last+1},(_,i)=>top(i)),...L2.flatMap(o=>S[o.k].slice(0,last+1).map(z=>z||0)))*1.06;
+        y=base(F,0,hi,"MW");x=i=>F.L+i*(F.W-F.L-F.R)/n;hours(F,F.W<480?6:3);
+        const cum=[];G.forEach((g,k)=>{cum.push(V[k].map((z,i)=>(k?cum[k-1][i]:0)+z));});
+        G.forEach((g,k)=>{
+          const up=cum[k],lw=k?cum[k-1]:up.map(()=>0);
+          let d="M"+x(0).toFixed(1)+","+y(up[0]).toFixed(1);
+          for(let i=0;i<=last;i++)d+="L"+x(i).toFixed(1)+","+y(up[i]).toFixed(1)+"L"+x(i+1).toFixed(1)+","+y(up[i]).toFixed(1);
+          for(let i=last;i>=0;i--)d+="L"+x(i+1).toFixed(1)+","+y(lw[i]).toFixed(1)+"L"+x(i).toFixed(1)+","+y(lw[i]).toFixed(1);
+          svg.appendChild(el("path",{d:d+"Z",fill:g.c,"fill-opacity":.82}));
+        });
+        L2.forEach(o=>{
+          let d="";S[o.k].slice(0,last+1).forEach((z,i)=>{d+=(i?"L":"M")+x(i).toFixed(1)+","+y(z||0).toFixed(1)+"L"+x(i+1).toFixed(1)+","+y(z||0).toFixed(1);});
+          svg.appendChild(el("path",{d,fill:"none",stroke:o.c,"stroke-width":o.w,"stroke-linejoin":"round"}));
+        });
+        mk=marker(C.ink);
+        head("Produção de eletricidade em Portugal",(isToday?"Hoje, ":"")+longDay(m.date));
+        facts(null);
+        note("Fonte: REN Data Hub, em hora de Lisboa"+(ren.updated?" (atualizado às "+ren.updated.slice(11)+")":"")+". Potência por fonte, em períodos de 15 minutos. O consumo com armazenamento soma a bombagem e o consumo das baterias. Renovável: hídrica, eólica, solar, biomassa e ondas.");
+        reset();
+      },
+      hover(ev){
+        const i=Math.min(last,idxAt(ev,F,n));
+        mk.set(x(i+.5),F.T,F.H-F.B,y(top(i)));paint(i);
+        readout(pct(share(i)),"% renovável · neste período",slot(i)+" · Consumo "+f0(val("Consumo",i))+" MW");
+      },
+      leave(){reset();}};
+  }
+
+  /* ---- 3. Gás: MIBGAS + armazenamento ---- */
+  function gasSlide(ren){
+    const g=ren.gas;if(!g||!g.pt)return null;
+    const Nd=g.days,pt=g.pt,es=g.es||[];let last=-1;
+    for(let i=0;i<Nd;i++)if(pt[i]!=null||es[i]!=null)last=i;if(last<0)return null;
+    let lastPt=-1;for(let i=0;i<Nd;i++)if(pt[i]!=null)lastPt=i;
+    const [yy,mm]=g.month.split("-").map(Number),monthTxt=new Date(yy,mm-1,1).toLocaleDateString("pt-PT",{month:"long",year:"numeric"}),mname=new Date(yy,mm-1,1).toLocaleDateString("pt-PT",{month:"long"});
+    const Nv=Math.min(Nd,Math.max(last+1,10)),U=" €/MWh";let F,x,y,mk;
+    function show(i){
+      const hasPt=pt[i]!=null,e=es[i]!=null?"Espanha "+f2(es[i])+U:"Espanha sem preço";
+      readout(hasPt?f2(pt[i]):"–","€/MWh · MIBGAS Portugal","Dia "+(i+1)+" de "+mname+"  ·  "+(hasPt?"":"Sem preço para Portugal neste dia  ·  ")+e);
+    }
+    function place(i){const val=pt[i]!=null?pt[i]:es[i];if(val==null){mk.hide();return;}mk.set(x(i),F.T,F.H-F.B,y(val));}
+    function reset(){const i=lastPt>=0?lastPt:last;place(i);show(i);}
+    return {label:"Preço diário MIBGAS do gás natural neste mês, Portugal e Espanha",
+      draw(){
+        F=frame();
+        const all=[...pt,...es].filter(z=>z!=null);let lo=Math.min(...all),hi=Math.max(...all);const p=(hi-lo||1)*.25;lo-=p;hi+=p;
+        y=base(F,lo,hi,"€/MWh");x=i=>F.L+(i+.5)*(F.W-F.L-F.R)/Nv;
+        [1,5,10,15,20,25,30].filter(d=>d<=Nv).forEach(d=>svg.appendChild(el("text",{x:x(d-1),y:F.H-6,"text-anchor":"middle",fill:C.muted,"font-size":F.fs},d)));
+        [["es",es],["pt",pt]].forEach(([k,arr])=>{
+          const pts=[];arr.forEach((z,i)=>{if(z!=null&&i<=last)pts.push([x(i),y(z)]);});
+          if(pts.length>1)svg.appendChild(el("path",{d:pts.map((q,i)=>(i?"L":"M")+q[0].toFixed(1)+","+q[1].toFixed(1)).join(""),fill:"none",stroke:PT_ES[k],"stroke-width":2.2,"stroke-linejoin":"round"}));
+          pts.forEach(q=>svg.appendChild(el("circle",{cx:q[0],cy:q[1],r:3,fill:PT_ES[k]})));
+        });
+        mk=marker(C.teal);
+        head("Gás natural: preço e armazenamento",monthTxt);
+        legend([sw(PT_ES.pt,"MIBGAS Portugal"),sw(PT_ES.es,"MIBGAS Espanha"),'<span style="margin-left:auto">Dia do mês</span>']);
+        const s=g.storage;
+        facts(s?[["Armazenamento cheio",f1(s.pct)+" <small>%</small>"],["Existências",f0(s.stock)+" <small>GWh</small>"],["Injeção / extração no dia",f0(s.in)+" / "+f0(s.out)+" <small>GWh</small>"]]:null);
+        note("Fonte: REN Data Hub. Preço diário MIBGAS (mercado ibérico de gás) e armazenamento subterrâneo de gás em Portugal"+(s?", a "+longDay(s.date):"")+". Os dias sem preço ficam sem ponto no gráfico.");
+        reset();
+      },
+      hover(ev){const i=Math.min(last,idxAt(ev,F,Nv));place(i);show(i);},
+      leave(){reset();}};
+  }
+
+  /* ---- carrossel ---- */
+  const slides=[],dotsEl=$("dots");let cur=0,timer=null,stopped=false,hovering=false;
+  function go(i){
+    cur=(i+slides.length)%slides.length;
+    const s=slides[cur];svg.setAttribute("aria-label",s.label);s.draw();
+    [...dotsEl.children].forEach((b,k)=>{b.setAttribute("aria-selected",k===cur);b.tabIndex=k===cur?0:-1;});
+  }
+  function stop(){stopped=true;clearInterval(timer);}
+  function start(){
+    if(slides.length<2||stopped||reduceMotion)return;
+    clearInterval(timer);timer=setInterval(()=>{if(!hovering&&!document.hidden)go(cur+1);},9000);
+  }
+  function buildDots(){
+    if(slides.length<2){dotsEl.hidden=true;return;}
+    slides.forEach((s,k)=>{
+      const b=document.createElement("button");b.type="button";b.setAttribute("role","tab");b.setAttribute("aria-controls","plot");
+      b.setAttribute("aria-label",["Preço da eletricidade hoje","Mix elétrico de hoje","Gás natural: preço e armazenamento"][s.kind]);
+      b.addEventListener("click",()=>{stop();go(k);});
+      b.addEventListener("keydown",e=>{
+        if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();stop();go(cur+(e.key==="ArrowRight"?1:-1));dotsEl.children[cur].focus();}
+      });
+      dotsEl.appendChild(b);
+    });
+  }
+  svg.addEventListener("pointermove",ev=>slides[cur].hover(ev));
+  svg.addEventListener("pointerleave",()=>slides[cur].leave());
+  plot.addEventListener("pointerenter",()=>{hovering=true;});
+  plot.addEventListener("pointerleave",()=>{hovering=false;});
+  plot.addEventListener("focusin",()=>{hovering=true;});
+  plot.addEventListener("focusout",()=>{hovering=false;});
+
+  async function J(u){try{const r=await fetch(u,{cache:"no-cache"});return r.ok?await r.json():null;}catch(e){return null;}}
+  (async function(){
+    const [omie,ren]=await Promise.all([J("data/omie.json"),J("data/ren.json")]);
+    const a=omieSlide(omie);a.kind=0;slides.push(a);
+    if(ren){
+      const b=ren.mix&&mixSlide(ren);if(b){b.kind=1;slides.push(b);}
+      const c=ren.gas&&gasSlide(ren);if(c){c.kind=2;slides.push(c);}
+    }
+    buildDots();
+    const keep=()=>{const c=cur;plot.style.minHeight="";let h=0;slides.forEach((s,k)=>{go(k);h=Math.max(h,plot.offsetHeight);});plot.style.minHeight=h+"px";go(c);};
+    keep();start();
+    let t;addEventListener("resize",()=>{clearTimeout(t);t=setTimeout(keep,150);});
+  })();
 })();
 </script>
 
