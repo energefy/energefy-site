@@ -59,6 +59,7 @@ h1{font-size:clamp(2.3rem,4.6vw,3.9rem);line-height:1.04;margin-bottom:24px}
 .facts div{padding:12px 14px 0 0}
 .facts div+div{padding-left:14px;border-left:1px solid var(--rule)}
 .facts span{display:block;font-size:.8rem;color:var(--muted)}
+.facts small{font-family:var(--sans);font-size:.72em;color:var(--muted);font-weight:400;margin-left:4px}
 .facts b{font-family:var(--serif);font-weight:500;font-size:1.25rem;color:var(--teal);font-variant-numeric:tabular-nums}
 .note{font-size:.8rem;color:var(--muted);margin-top:14px;max-width:46em}
 
@@ -145,7 +146,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
     <div class="plot">
       <div class="cap"><span id="chTitle">Eletricidade no mercado grossista</span><span id="chDay"></span></div>
       <div class="readout">
-        <span id="rdVal">–</span><span class="unit">€/MWh</span>
+        <span id="rdVal">–</span><span class="unit" id="rdUnit">€/MWh</span>
       </div>
       <div id="rdSub" aria-live="off"></div>
       <svg id="chart" role="img" aria-label="Preço da eletricidade no mercado diário, por períodos de 15 minutos"></svg>
@@ -290,7 +291,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
     $("rdVal").textContent=f2(v);
     const sub=[(hover?slotLabel(i):(isToday||demo?"Agora, "+slotLabel(i):"Média do dia"))];
     sub.push(f2(v/10)+" cêntimos por kWh");
-    if(keys.length>1) sub.push(keys.filter(k=>k!==main).map(k=>names[k]+" "+f2(day[k][i])).join(" · "));
+    if(keys.length>1) sub.push(keys.filter(k=>k!==main).map(k=>names[k]+" "+f2(day[k][i])+" €/MWh").join(" · "));
     $("rdSub").textContent=sub.join("  ·  ");
   }
   function showAvg(){
@@ -303,7 +304,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
   function draw(){
     if(!day) return;
     W=Math.max(280,svg.parentNode.clientWidth); const H=Math.round(Math.max(190,Math.min(380,W*.4))), fs=W>760?13:11;
-    L=W>760?42:34;R=6;T=8;B=24;
+    L=W>760?42:34;R=6;T=24;B=24;
     svg.setAttribute("viewBox","0 0 "+W+" "+H); svg.setAttribute("height",H); svg.innerHTML="";
     const all=keys.flatMap(k=>day[k]); let lo=Math.min(...all),hi=Math.max(...all),p=(hi-lo||1)*.1; lo-=p;hi+=p;
     const x=i=>L+i*(W-L-R)/n, y=v=>T+(hi-v)*(H-T-B)/(hi-lo);
@@ -315,6 +316,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
     (W<480?[0,6,12,18,24]:[0,3,6,9,12,15,18,21,24]).forEach(h=>{
       svg.appendChild(el("text",{x:L+h/24*(W-L-R),y:H-6,"text-anchor":h===0?"start":h===24?"end":"middle",fill:C.muted,"font-size":fs},pad2(h)+"h"));
     });
+    svg.appendChild(el("text",{x:0,y:12,fill:C.muted,"font-size":fs},"€/MWh"));
     [...keys].reverse().forEach(k=>{
       let d=""; day[k].forEach((v,i)=>{d+=(i?"L":"M")+x(i).toFixed(1)+","+y(v).toFixed(1)+"L"+x(i+1).toFixed(1)+","+y(v).toFixed(1);});
       svg.appendChild(el("path",{d,fill:"none",stroke:colors[k],"stroke-width":2.2,"stroke-linejoin":"round"}));
@@ -352,14 +354,16 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
     keys=["pt","es"].filter(k=>Array.isArray(day[k])&&day[k].length);
     main=keys[0]; n=day[main].length; isToday=!demo&&date===today;
     slotNow=Math.min(n-1,Math.floor(nowMin/(1440/n)));
-    $("chLegend").innerHTML=keys.map(k=>'<span><i style="background:'+colors[k]+'"></i>'+names[k]+'</span>').join("");
+    $("chLegend").innerHTML=keys.map(k=>'<span><i style="background:'+colors[k]+'"></i>'+names[k]+'</span>').join("")+'<span style="margin-left:auto">Horas de Madrid</span>';
+    $("rdUnit").textContent="€/MWh · "+names[main];
     const dd=demo?"":new Date(date+"T12:00:00").toLocaleDateString("pt-PT",{day:"numeric",month:"long"});
     $("chDay").textContent=demo?"Exemplo ilustrativo":(isToday?"Hoje, ":"")+dd;
     if(!demo){
       const a=day[main], lo=a.indexOf(Math.min(...a)), hi=a.indexOf(Math.max(...a));
-      $("fLo").textContent=tm(lo*1440/n)+" · "+f2(a[lo]);
-      $("fHi").textContent=tm(hi*1440/n)+" · "+f2(a[hi]);
-      $("fAvg").textContent=f2(a.reduce((s,v)=>s+v,0)/n);
+      const U=' <small>€/MWh</small>';
+      $("fLo").innerHTML=tm(lo*1440/n)+" · "+f2(a[lo])+U;
+      $("fHi").innerHTML=tm(hi*1440/n)+" · "+f2(a[hi])+U;
+      $("fAvg").innerHTML=f2(a.reduce((s,v)=>s+v,0)/n)+U;
       $("facts").hidden=false;
     }
     $("chNote").textContent=(demo?"Dados de exemplo, apenas para ilustrar. ":"")+
