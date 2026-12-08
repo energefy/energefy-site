@@ -3,5 +3,5 @@
    Opção B: deixar FORM_ENDPOINT vazio e preencher CONTACT_EMAIL (abre o email do visitante já preenchido). */
 window.ENERGEFY_CONFIG = {
   FORM_ENDPOINT: "",
-  CONTACT_EMAIL: ""
+  CONTACT_EMAIL: "franciscoloureiro@energefy.com"
 };
